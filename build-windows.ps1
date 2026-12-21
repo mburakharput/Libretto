@@ -26,18 +26,7 @@ if (-not $PythonPath) { $PythonPath = (Get-Command python.exe -ErrorAction Stop)
 
 Write-Host "Libretto v$Version derleniyor (Python: $PythonPath)..." -ForegroundColor Cyan
 
-# Write VERSION.txt
-Set-Content -Path (Join-Path $Root 'VERSION.txt') -Value $Version -Encoding UTF8 -NoNewline
-
-# Ensure PyInstaller is available
-& $PythonPath -m pip show pyinstaller *> $null
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "PyInstaller kuruluyor..." -ForegroundColor Yellow
-    & $PythonPath -m pip install -r (Join-Path $Root 'requirements-build.txt')
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-}
-
-# Prepare clean staging & dist directories
+# Prepare clean staging & dist directories (never mutate source tree files)
 $DistDir = Join-Path $Root 'dist'
 $BuildDir = Join-Path $Root 'build'
 $StageDist = Join-Path $BuildDir 'pyi-dist'
@@ -82,9 +71,18 @@ VSVersionInfo(
 )
 "@ | Set-Content -Path $VersionInfoFile -Encoding UTF8
 
+# Ensure PyInstaller is available
+& $PythonPath -m pip show pyinstaller *> $null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "PyInstaller kuruluyor..." -ForegroundColor Yellow
+    & $PythonPath -m pip install -r (Join-Path $Root 'requirements-build.txt')
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+
 $IconPath = Join-Path $Root 'static\libretto.ico'
 $StaticSrc = Join-Path $Root 'static'
-$VerSrc = Join-Path $Root 'VERSION.txt'
+$VerSrc = Join-Path $BuildDir 'VERSION.txt'
+Set-Content -Path $VerSrc -Value $Version -Encoding UTF8 -NoNewline
 
 & $PythonPath -m PyInstaller `
     --noconfirm `
