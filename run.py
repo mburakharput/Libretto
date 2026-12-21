@@ -14,6 +14,7 @@ import webbrowser
 import uvicorn
 
 from app import db
+from app.main import app as fastapi_app
 
 HOST = "127.0.0.1"
 PORT = 8765
@@ -123,7 +124,7 @@ def main() -> None:
         _open_app_window(delay=0)
         return
 
-    config = uvicorn.Config("app.main:app", host=HOST, port=PORT, log_level="warning")
+    config = uvicorn.Config(fastapi_app, host=HOST, port=PORT, log_level="warning")
     server = uvicorn.Server(config)
 
     threading.Thread(target=_open_app_window, kwargs={"delay": 0.9}, daemon=True).start()

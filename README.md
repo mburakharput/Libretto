@@ -123,6 +123,16 @@ libretto/
 
 ---
 
+## Windows Uygulaması Derleme (PackPilot Uyumlu)
+
+```powershell
+.\build-windows.ps1 -Version "1.0.0"
+```
+
+Bu komut `dist\Libretto.exe` ve destek dosyalarını üretir; `windows-build.json` sayesinde PackPilot ile doğrudan paketlenebilir.
+
+---
+
 ## Testleri Çalıştırma
 
 ```powershell

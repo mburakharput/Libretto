@@ -1,12 +1,24 @@
 """Application configuration and default series definitions."""
 from pathlib import Path
 import os
+import sys
 
+IS_FROZEN = bool(getattr(sys, "frozen", False))
 PROJECT_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = PROJECT_DIR / "data"
+BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", PROJECT_DIR)) if IS_FROZEN else PROJECT_DIR
+
+if IS_FROZEN:
+    _local_app_data = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
+    DATA_DIR = _local_app_data / "Libretto" / "data"
+else:
+    DATA_DIR = PROJECT_DIR / "data"
+
 COVERS_DIR = DATA_DIR / "covers"
 BACKUPS_DIR = DATA_DIR / "backups"
 DB_PATH = DATA_DIR / "kitap_takip.db"
+
+_ver_file = BUNDLE_DIR / "VERSION.txt"
+APP_VERSION = _ver_file.read_text(encoding="utf-8").strip() if _ver_file.exists() else "1.0.0"
 
 # Default Excel folder on the user's Desktop (can be overridden via KITAP_EXCEL_DIR env or Settings UI)
 DEFAULT_EXCEL_DIR = Path(os.environ.get("KITAP_EXCEL_DIR", str(Path.home() / "Desktop" / "Kitap")))

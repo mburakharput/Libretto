@@ -13,16 +13,16 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from app.config import BACKUPS_DIR, COVERS_DIR, DEFAULT_EXCEL_DIR, PROJECT_DIR
+from app.config import APP_VERSION, BACKUPS_DIR, BUNDLE_DIR, COVERS_DIR, DEFAULT_EXCEL_DIR, PROJECT_DIR
 from app import db
 from app.excel_sync import import_all_excel_files, sync_statuses_to_excel
 from app.scrapers import detect_adapter, get_scraper
 from app.scrapers.details import fetch_book_details
 from app.updater import check_all_active_series, check_series
 
-STATIC_DIR = PROJECT_DIR / "static"
+STATIC_DIR = BUNDLE_DIR / "static"
 
-app = FastAPI(title="Libretto", version="1.2.0")
+app = FastAPI(title="Libretto", version=APP_VERSION)
 
 # Global background update state for live progress polling
 _check_lock = threading.Lock()
