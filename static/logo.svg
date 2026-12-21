@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="libBg" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#312E81" />
+      <stop offset="50%" stop-color="#4F46E5" />
+      <stop offset="100%" stop-color="#7C3AED" />
+    </linearGradient>
+    <linearGradient id="libGold" x1="38" y1="11" x2="48" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF08A" />
+      <stop offset="100%" stop-color="#F59E0B" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#libBg)" />
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="14.25" stroke="white" stroke-opacity="0.22" stroke-width="1.5" />
+  <!-- Bold unmistakable white L -->
+  <rect x="15" y="11.25" width="11.25" height="40" rx="2.75" fill="white" />
+  <rect x="15" y="40.6" width="34" height="10.65" rx="2.75" fill="white" />
+  <!-- Golden bookmark ribbon -->
+  <path d="M38.5 11.25H47.8V30L43.15 26L38.5 30V11.25Z" fill="url(#libGold)" />
+</svg>

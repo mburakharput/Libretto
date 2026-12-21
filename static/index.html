@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Libretto — Kişisel Kütüphane</title>
+  <link rel="icon" type="image/png" sizes="256x256" href="/static/icon-256.png?v=4" />
+  <link rel="shortcut icon" href="/favicon.ico?v=4" />
+  <script>
+    // Apply saved theme before paint to avoid flash
+    (function () {
+      const saved = localStorage.getItem('kt_theme') || 'dark';
+      document.documentElement.classList.toggle('dark', saved === 'dark');
+    })();
+  </script>
+  <script src="/static/vendor/tailwindcss.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: { 50: '#eef2ff', 100: '#e0e7ff', 400: '#818cf8', 500: '#6366f1', 600: '#4f46e5', 700: '#4338ca' }
+          }
+        }
+      }
+    }
+  </script>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-brand-500/30 transition-colors duration-150" data-layout="wide">
+  <div class="flex h-screen overflow-hidden relative">
+    <!-- MOBILE / NARROW SIDEBAR BACKDROP -->
+    <div id="sidebar-backdrop" onclick="closeSidebarDrawer()" class="hidden fixed inset-0 z-30 bg-black/50 backdrop-blur-[1px]"></div>
+
+    <!-- SIDEBAR -->
+    <aside id="app-sidebar" class="app-sidebar shrink-0 bg-white dark:bg-slate-900/95 border-r border-slate-200 dark:border-slate-800 flex flex-col z-40">
+      <div class="p-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <img src="/static/logo.svg" alt="Libretto Logo" class="w-9 h-9 rounded-xl shadow-md shadow-brand-500/20 shrink-0" />
+          <div class="min-w-0">
+            <h1 class="font-bold text-base leading-tight tracking-tight truncate">Libretto</h1>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate" id="sidebarSubtitle">Yükleniyor...</p>
+          </div>
+        </div>
+        <button onclick="closeSidebarDrawer()" id="btn-close-sidebar" class="hidden p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white" title="Menüyü Kapat">✕</button>
+      </div>
+
+      <!-- Quick navigation -->
+      <div class="p-2.5 space-y-0.5 border-b border-slate-200/80 dark:border-slate-800/80">
+        <div class="px-2 mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Kütüphanem</div>
+        <button onclick="selectView('all')" id="nav-all" class="nav-btn active w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition">
+          <span>📖 Tüm Kitaplar</span>
+          <span class="text-[11px] px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300" id="stat-total-books">0</span>
+        </button>
+        <button onclick="selectView('owned')" id="nav-owned" class="nav-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition">
+          <span>📚 Kitaplığım</span>
+          <span class="text-[11px] px-1.5 py-0.5 rounded-full bg-brand-500/15 text-brand-700 dark:text-brand-300" id="stat-owned-books">0</span>
+        </button>
+        <button onclick="selectView('reading')" id="nav-reading" class="nav-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition">
+          <span>🔖 Okunuyor</span>
+          <span class="text-[11px] px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300" id="stat-reading-books">0</span>
+        </button>
+        <button onclick="selectView('read')" id="nav-read" class="nav-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition">
+          <span>✅ Okuduklarım</span>
+          <span class="text-[11px] px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" id="stat-read-books">0</span>
+        </button>
+        <button onclick="selectView('wishlist')" id="nav-wishlist" class="nav-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition">
+          <span>⭐ İstek Listesi</span>
+          <span class="text-[11px] px-1.5 py-0.5 rounded-full bg-violet-500/15 text-violet-700 dark:text-violet-300" id="stat-wishlist-books">0</span>
+        </button>
+        <button onclick="selectView('new')" id="nav-new" class="nav-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition">
+          <span>✨ Yeni Çıkanlar</span>
+          <span class="text-[11px] px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-semibold" id="stat-new-books">0</span>
+        </button>
+      </div>
+
+      <!-- Series Lists -->
+      <div class="flex-1 overflow-y-auto p-2.5 space-y-4 custom-scroll">
+        <div>
+          <div class="px-2 mb-1.5 flex items-center justify-between">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Yayınevi Dizileri</span>
+            <button onclick="openAddSeriesModal()" class="text-xs text-brand-600 dark:text-brand-400 hover:underline font-medium">+ Yeni Ekle</button>
+          </div>
+          <div id="active-series-list" class="space-y-1"></div>
+        </div>
+
+        <div>
+          <div class="px-2 mb-1.5 flex items-center justify-between">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Yazar Listeleri</span>
+          </div>
+          <div id="author-series-list" class="space-y-1"></div>
+        </div>
+
+        <div>
+          <div class="px-2 mb-1.5 flex items-center justify-between">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Sabit Listeler</span>
+          </div>
+          <div id="static-series-list" class="space-y-1"></div>
+        </div>
+      </div>
+
+      <!-- Bottom Actions -->
+      <div class="p-2.5 border-t border-slate-200 dark:border-slate-800 space-y-1.5 bg-slate-50/80 dark:bg-slate-900">
+        <button onclick="checkAllSeries()" id="btn-check-all" class="w-full py-2 px-3 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-xs font-medium transition flex items-center justify-center gap-2 shadow-md shadow-brand-600/20">
+          <span>🔄</span>
+          <span>Tüm Dizileri Kontrol Et</span>
+        </button>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button onclick="openStatsModal()" class="py-1.5 px-2 rounded-lg bg-slate-200/80 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-[11px] font-medium transition">
+            📊 İstatistikler
+          </button>
+          <button onclick="openLogsModal()" class="py-1.5 px-2 rounded-lg bg-slate-200/80 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-[11px] font-medium transition">
+            🕒 Geçmiş
+          </button>
+          <button onclick="syncFromExcel()" class="py-1.5 px-2 rounded-lg bg-slate-200/80 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-[11px] font-medium transition">
+            📥 Excel Yenile
+          </button>
+          <button onclick="openSettingsModal()" class="py-1.5 px-2 rounded-lg bg-slate-200/80 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-[11px] font-medium transition">
+            ⚙️ Ayarlar
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 flex flex-col min-w-0 bg-slate-50 dark:bg-slate-950">
+      <!-- Live progress banner -->
+      <div id="progress-banner" class="hidden bg-brand-600/15 dark:bg-brand-600/20 border-b border-brand-500/30 px-4 py-2 flex items-center justify-between text-xs sm:text-sm">
+        <div class="flex items-center gap-2.5">
+          <div class="w-4 h-4 border-2 border-brand-500 dark:border-brand-400 border-t-transparent rounded-full animate-spin"></div>
+          <span id="progress-text" class="text-brand-700 dark:text-brand-200 font-medium">Kontrol ediliyor...</span>
+        </div>
+        <span id="progress-count" class="text-xs text-brand-700 dark:text-brand-300 font-mono"></span>
+      </div>
+
+      <!-- Header -->
+      <header class="app-header px-4 sm:px-6 py-3 border-b border-slate-200 dark:border-slate-800/80 bg-white dark:bg-slate-950 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          <button onclick="toggleSidebarDrawer()" id="btn-menu-toggle" class="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0" title="Menüyü Aç/Kapat">
+            ☰
+          </button>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 id="view-title" class="text-lg sm:text-xl font-bold tracking-tight truncate">Tüm Kitaplar</h2>
+              <span id="view-badge" class="hidden text-xs px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"></span>
+            </div>
+            <p id="view-subtitle" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate"></p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <div class="flex items-center gap-1.5" id="series-actions"></div>
+
+          <!-- Layout Density Switcher (Dar / Kompakt / Geniş) -->
+          <div class="flex rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-slate-100 dark:bg-slate-900 text-[11px]" title="Pencere Düzeni">
+            <button onclick="setLayoutMode('narrow')" id="layout-narrow" class="px-2 py-1.5 transition">Dar</button>
+            <button onclick="setLayoutMode('compact')" id="layout-compact" class="px-2 py-1.5 transition">Kompakt</button>
+            <button onclick="setLayoutMode('wide')" id="layout-wide" class="px-2 py-1.5 transition">Geniş</button>
+          </div>
+
+          <!-- Light / Dark Theme Toggle -->
+          <button onclick="toggleTheme()" id="btn-theme-toggle" class="p-1.5 px-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium transition" title="Açık / Koyu Tema Değiştir">
+            ☀️
+          </button>
+        </div>
+      </header>
+
+      <!-- Filters & Search -->
+      <div class="app-toolbar px-4 sm:px-6 py-2.5 border-b border-slate-200/80 dark:border-slate-800/60 flex flex-wrap items-center justify-between gap-2.5 bg-slate-100/60 dark:bg-slate-900/30">
+        <div class="relative flex-1 min-w-[180px] max-w-md">
+          <input
+            type="text"
+            id="search-input"
+            placeholder="Kitap adı, yazar, yayınevi veya not ara..."
+            oninput="debouncedLoadBooks()"
+            class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg pl-8 pr-3 py-1.5 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-brand-500"
+          />
+          <span class="absolute left-2.5 top-2 text-slate-400 text-xs">🔍</span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="filter-owned" onchange="loadBooks()" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:border-brand-500">
+            <option value="">Kitaplık: Tümü</option>
+            <option value="1">✓ Elimde Var</option>
+            <option value="0">○ Elimde Yok</option>
+          </select>
+
+          <select id="filter-status" onchange="loadBooks()" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:border-brand-500">
+            <option value="">Durum: Tümü</option>
+            <option value="read">✅ Okundu</option>
+            <option value="reading">📖 Okunuyor</option>
+            <option value="unread">⏳ Okunmadı</option>
+            <option value="wishlist">⭐ İstek Listesi</option>
+          </select>
+
+          <select id="filter-edition" onchange="onToolbarEditionChange(this.value)" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:border-brand-500">
+            <option value="">Kapak: Tümü</option>
+            <option value="paperback">📘 Karton / Normal Kapak</option>
+            <option value="hardcover">📕 Ciltli</option>
+            <option value="sert_kapak">📙 Sert Kapak</option>
+          </select>
+
+          <div class="flex rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900">
+            <button onclick="setDisplayMode('table')" id="mode-table" class="px-2.5 py-1.5 text-xs bg-brand-600 text-white" title="Liste Görünümü">☰ Liste</button>
+            <button onclick="setDisplayMode('grid')" id="mode-grid" class="px-2.5 py-1.5 text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white" title="Kapak Görünümü">▦ Kapak</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Book List / Grid -->
+      <div id="books-container" class="flex-1 overflow-y-auto px-4 sm:px-6 py-4 custom-scroll"></div>
+    </main>
+
+    <!-- DETAIL BACKDROP (in narrow mode) -->
+    <div id="detail-backdrop" onclick="closeDetailDrawer()" class="hidden fixed inset-0 z-30 bg-black/50 backdrop-blur-[1px]"></div>
+
+    <!-- RIGHT BOOK DETAIL DRAWER -->
+    <aside id="detail-drawer" class="detail-drawer hidden shrink-0 bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden z-40 shadow-2xl">
+      <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Kitap Detayı</span>
+        <button onclick="closeDetailDrawer()" class="text-slate-400 hover:text-slate-800 dark:hover:text-white text-lg leading-none">✕</button>
+      </div>
+      <div id="detail-body" class="flex-1 overflow-y-auto p-5 space-y-5 custom-scroll"></div>
+    </aside>
+  </div>
+
+  <!-- COVER LIGHTBOX (click anywhere to close) -->
+  <div
+    id="cover-lightbox"
+    onclick="closeCoverLightbox()"
+    class="hidden fixed inset-0 z-[70] bg-black/85 backdrop-blur-sm flex flex-col items-center justify-center p-6 cursor-zoom-out"
+  >
+    <img
+      id="lightbox-img"
+      src=""
+      alt="Kitap Kapağı Önizleme"
+      class="max-h-[82vh] max-w-[90vw] rounded-2xl shadow-2xl border border-white/15 object-contain"
+    />
+    <div id="lightbox-caption" class="mt-4 text-center text-white/90 text-sm font-medium max-w-xl"></div>
+    <div class="mt-1 text-xs text-white/50">Kapatmak için herhangi bir yere tıklayın veya ESC tuşuna basın</div>
+  </div>
+
+  <!-- ADD SERIES MODAL -->
+  <div id="series-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="font-semibold text-base">Yeni Yayınevi Dizisi Ekle</h3>
+        <button onclick="closeAddSeriesModal()" class="text-slate-400 hover:text-slate-800 dark:hover:text-white">✕</button>
+      </div>
+      <form id="add-series-form" onsubmit="submitNewSeries(event)" class="p-5 space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Dizi Adı *</label>
+          <input type="text" id="new-series-name" required placeholder="Örn: Can Klasikler, İthaki Bilimkurgu Klasikleri" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Yayınevi</label>
+          <input type="text" id="new-series-publisher" placeholder="Örn: Can Yayınları" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Kaynak Dizi Sayfası URL</label>
+          <input type="url" id="new-series-url" placeholder="https://www.kitapyurdu.com/... veya yayınevi dizi linki" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">İş Bankası, İletişim, İthaki, Kitapyurdu, BKM Kitap veya herhangi bir yayınevi dizi linkini yapıştırabilirsin.</p>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Kapak Türü (Ayrım)</label>
+            <select id="new-series-edition" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-brand-500">
+              <option value="paperback">📘 Sadece Normal (Karton) Kapak</option>
+              <option value="hardcover">📕 Sadece Ciltli</option>
+              <option value="sert_kapak">📙 Sadece Sert Kapak</option>
+              <option value="all">📚 Tümü (Ayrımsız)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Excel Sekme Adı</label>
+            <input type="text" id="new-series-sheet" placeholder="Boş bırakılırsa dizi adı" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+          </div>
+        </div>
+        <div>
+          <label class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+            <input type="checkbox" id="new-series-fetch" checked class="rounded border-slate-300 dark:border-slate-700 text-brand-500" />
+            <span>Eklerken kitapları hemen çek</span>
+          </label>
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" onclick="closeAddSeriesModal()" class="px-4 py-2 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-sm">İptal</button>
+          <button type="submit" id="btn-submit-series" class="px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-sm font-medium">Kaydet ve Ekle</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- STATS MODAL -->
+  <div id="stats-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-2xl max-h-[82vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="font-semibold text-base">📊 Kütüphane İstatistikleri</h3>
+        <button onclick="closeStatsModal()" class="text-slate-400 hover:text-slate-800 dark:hover:text-white">✕</button>
+      </div>
+      <div id="stats-body" class="flex-1 overflow-y-auto p-5 space-y-4 custom-scroll"></div>
+    </div>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="font-semibold text-base">⚙️ Libretto Ayarları</h3>
+        <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-slate-800 dark:hover:text-white">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Excel Klasörü</label>
+          <div class="flex gap-2">
+            <input type="text" id="settings-excel-dir" class="flex-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:border-brand-500" />
+            <button onclick="saveSettings()" class="px-3 py-2 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-xs font-medium">Kaydet</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5 pt-1">
+          <button onclick="openFolder('excel')" class="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium transition">
+            📂 Excel Klasörünü Aç
+          </button>
+          <button onclick="openFolder('backups')" class="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium transition">
+            🛡️ Yedekler Klasörünü Aç
+          </button>
+        </div>
+        <div class="pt-1 space-y-2">
+          <button onclick="runScraperHealthCheck()" id="btn-health-check" class="w-full py-2 px-3 rounded-xl bg-brand-600/15 hover:bg-brand-600/25 text-brand-700 dark:text-brand-300 text-xs font-medium transition">
+            🩺 Yayınevi Kaynak Sağlığını Test Et
+          </button>
+          <div id="health-results" class="hidden space-y-1.5 max-h-48 overflow-y-auto custom-scroll"></div>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 space-y-1">
+          <div class="font-semibold text-slate-700 dark:text-slate-300">Otomatik Zamanlı Kontrol</div>
+          <p>Windows Görev Zamanlayıcı ile haftalık/günlük otomatik kontrol için proje klasöründeki <code class="font-mono text-brand-600 dark:text-brand-400">setup_schedule.ps1</code> betiğini çalıştırabilirsin.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOGS MODAL -->
+  <div id="logs-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-2xl max-h-[80vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="font-semibold text-base">Güncelleme Geçmişi</h3>
+        <button onclick="closeLogsModal()" class="text-slate-400 hover:text-slate-800 dark:hover:text-white">✕</button>
+      </div>
+      <div id="logs-body" class="flex-1 overflow-y-auto p-4 space-y-2 custom-scroll"></div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-[60] px-4 py-3 rounded-xl text-sm shadow-xl max-w-sm"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
