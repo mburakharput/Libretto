@@ -1,5 +1,5 @@
 [project]
-name = "libretto"
+name = "Libretto"
 version = "1.0.0"
 description = "Türkçe yayınevi kitap dizilerini otomatik takip eden kişisel kütüphane uygulaması."
 requires-python = ">=3.11"
