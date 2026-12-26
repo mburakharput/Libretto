@@ -10,6 +10,11 @@ from app.scrapers.ithaki import IthakiScraper
 from app.scrapers.kitapyurdu import KitapyurduScraper
 from app.scrapers.bkmkitap import BkmKitapScraper
 from app.scrapers.kitapambari import KitapambariScraper
+from app.scrapers.alfa import AlfaScraper
+from app.scrapers.everest import EverestScraper
+from app.scrapers.ayrinti import AyrintiScraper
+from app.scrapers.sel import SelScraper
+from app.scrapers.jaguar import JaguarScraper
 from app.scrapers.generic import GenericScraper
 
 SCRAPERS: dict[str, BaseSeriesScraper] = {
@@ -19,6 +24,11 @@ SCRAPERS: dict[str, BaseSeriesScraper] = {
     "kitapyurdu": KitapyurduScraper(),
     "bkmkitap": BkmKitapScraper(),
     "kitapambari": KitapambariScraper(),
+    "alfa": AlfaScraper(),
+    "everest": EverestScraper(),
+    "ayrinti": AyrintiScraper(),
+    "sel": SelScraper(),
+    "jaguar": JaguarScraper(),
     "generic": GenericScraper(),
 }
 
@@ -37,6 +47,16 @@ def detect_adapter(url: str) -> str:
         return "bkmkitap"
     if "kitapambari.com" in host:
         return "kitapambari"
+    if "alfakitap.com" in host:
+        return "alfa"
+    if "everestyayinlari.com" in host:
+        return "everest"
+    if "ayrintiyayingrubu.com" in host or "ayrintiyayinlari.com.tr" in host:
+        return "ayrinti"
+    if "selyayincilik.com" in host:
+        return "sel"
+    if "jaguarkitap.com" in host:
+        return "jaguar"
     return "generic"
 
 

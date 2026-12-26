@@ -23,7 +23,7 @@ const PUBLISHER_DOMAINS = [
   { match: ['sel yayın', 'sel yayin'], domain: 'selyayincilik.com', abbr: 'SEL', color: 'bg-orange-600' },
   { match: ['doğan kitap', 'dogan kitap'], domain: 'dogankitap.com.tr', abbr: 'DK', color: 'bg-indigo-700' },
   { match: ['alfa'], domain: 'alfakitap.com', abbr: 'AF', color: 'bg-emerald-700' },
-  { match: ['ayrıntı', 'ayrinti'], domain: 'ayrintiyayinlari.com.tr', abbr: 'AY', color: 'bg-fuchsia-700' },
+  { match: ['ayrıntı', 'ayrinti'], domain: 'ayrintiyayingrubu.com', abbr: 'AY', color: 'bg-fuchsia-700' },
   { match: ['pegasus'], domain: 'pegasusyayinlari.com', abbr: 'PG', color: 'bg-cyan-700' },
   { match: ['kronik'], domain: 'kronikkitap.com', abbr: 'KR', color: 'bg-stone-700' },
   { match: ['jaguar'], domain: 'jaguarkitap.com', abbr: 'JG', color: 'bg-yellow-700' },

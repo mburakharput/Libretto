@@ -71,6 +71,66 @@ DEFAULT_SERIES_CONFIG = {
         "source_url": "https://www.ithakiyayingrubu.com/ithaki-modern",
         "auto_update": True,
     },
+    "Alfa Klasikler": {
+        "publisher": "Alfa Yayınları",
+        "adapter": "alfa",
+        "source_url": "https://www.alfakitap.com/edebiyat/klasikler",
+        "auto_update": True,
+    },
+    "Alfa Çağdaş Dünya Edebiyatı": {
+        "publisher": "Alfa Yayınları",
+        "adapter": "alfa",
+        "source_url": "https://www.alfakitap.com/cagdas-dunya-edebiyati",
+        "auto_update": True,
+    },
+    "Everest Edebiyat": {
+        "publisher": "Everest Yayınları",
+        "adapter": "everest",
+        "source_url": "https://everestyayinlari.com/edebiyat/edebiyat",
+        "auto_update": True,
+    },
+    "Ayrıntı Yeraltı Edebiyatı": {
+        "publisher": "Ayrıntı Yayınları",
+        "adapter": "ayrinti",
+        "source_url": "https://ayrintiyayingrubu.com/yeralti-edebiyati",
+        "auto_update": True,
+    },
+    "Ayrıntı İnceleme": {
+        "publisher": "Ayrıntı Yayınları",
+        "adapter": "ayrinti",
+        "source_url": "https://ayrintiyayingrubu.com/inceleme",
+        "auto_update": True,
+    },
+    "KlasikSel": {
+        "publisher": "Sel Yayıncılık",
+        "adapter": "sel",
+        "source_url": "https://www.selyayincilik.com/kitaplar/klasiksel",
+        "auto_update": True,
+    },
+    "Sel Kültürel Tarih Kitaplığı": {
+        "publisher": "Sel Yayıncılık",
+        "adapter": "sel",
+        "source_url": "https://www.selyayincilik.com/kitaplar/kulturel-tarih-kitapligi/",
+        "auto_update": True,
+    },
+    "Sel Kötünün Estetiği Dizisi": {
+        "publisher": "Sel Yayıncılık",
+        "adapter": "sel",
+        "source_url": "https://www.selyayincilik.com/kitaplar/kotunun-estetigi-dizisi/",
+        "auto_update": True,
+    },
+    "Can Kısa Klasikler": {
+        "publisher": "Can Yayınları",
+        "adapter": "kitapambari",
+        "source_url": "https://www.kitapambari.com/arama?q=Can+K%C4%B1sa+Klasikler",
+        "auto_update": True,
+    },
+    "Prospero Serisi": {
+        "publisher": "Jaguar Kitap",
+        "adapter": "jaguar",
+        "source_url": "https://jaguarkitap.com/kitaplar/prospero-serisi/",
+        "auto_update": True,
+    },
 }
 
 HTTP_HEADERS = {
