@@ -105,3 +105,200 @@ def test_fastapi_endpoints_offline(isolated_env: Path):
     stats = client.get("/api/stats")
     assert stats.status_code == 200
     assert "wishlist_books" in stats.json()["stats"]
+
+
+def test_sqlite_wal_and_tags_migration(isolated_env: Path):
+    with db.get_conn() as conn:
+        mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(books)").fetchall()}
+    assert str(mode).lower() == "wal"
+    assert "tags" in cols
+
+
+def test_sync_defaults_manual_book_tags_and_backup(isolated_env: Path, monkeypatch):
+    monkeypatch.setattr("app.main.BACKUPS_DIR", isolated_env / "backups")
+    client = TestClient(app)
+
+    # 1. Sync defaults adds all configured prestigious series
+    r = client.post("/api/series/sync-defaults")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["added_count"] == len(config.DEFAULT_SERIES_CONFIG)
+    # Second call is idempotent
+    r2 = client.post("/api/series/sync-defaults")
+    assert r2.json()["added_count"] == 0
+
+    series_id = client.get("/api/series").json()[0]["id"]
+
+    # 2. Manual book creation with tags and ISBN
+    created = client.post(
+        "/api/books",
+        json={
+            "series_id": series_id,
+            "title": "Dönüşüm",
+            "author": "Franz Kafka",
+            "isbn": "9789754581234",
+            "tags": "klasik, almanya",
+            "owned": 1,
+            "read_status": "read",
+        },
+    )
+    assert created.status_code == 200
+    book = created.json()
+    assert book["title"] == "Dönüşüm"
+    assert book["isbn"] == "9789754581234"
+    assert book["tags"] == "klasik, almanya"
+
+    # 3. Filter by tag
+    filtered = client.get("/api/books", params={"tag": "almanya"}).json()
+    assert len(filtered) == 1
+    assert filtered[0]["id"] == book["id"]
+
+    # 4. SQLite online backup export
+    bk = client.get("/api/backup/export")
+    assert bk.status_code == 200
+    assert bk.json()["ok"] is True
+    assert Path(bk.json()["path"]).exists()
+    assert bk.json()["size_bytes"] > 0
+
+
+def test_new_publisher_adapter_detection():
+    assert detect_adapter("https://www.dogankitap.com.tr/kitaplarimiz/klasikler") == "dogan"
+    assert detect_adapter("https://www.yordamkitap.com/kitaplar/marksist-klasikler-dizisi") == "yordam"
+    assert detect_adapter("https://timas.com.tr/klasik-kitaplar") == "timas"
+    assert detect_adapter("https://www.ketebe.com/ketebe-klasikler") == "ketebe"
+    assert detect_adapter("https://www.alfakitap.com/edebiyat/klasikler") == "alfa"
+    assert detect_adapter("https://everestyayinlari.com/edebiyat/edebiyat") == "everest"
+    assert detect_adapter("https://ayrintiyayingrubu.com/yeralti-edebiyati") == "ayrinti"
+    assert detect_adapter("https://www.selyayincilik.com/kitaplar/klasiksel") == "sel"
+    assert detect_adapter("https://jaguarkitap.com/kitaplar/prospero-serisi/") == "jaguar"
+
+
+def test_new_scrapers_parse_html_fixtures(monkeypatch):
+    from app.scrapers import dogan, yordam, timas, ketebe
+
+    class _FakeResp:
+        def __init__(self, text: str, status_code: int = 200):
+            self.text = text
+            self.status_code = status_code
+
+    def _mock(module, html: str):
+        monkeypatch.setattr(module, "http_get_with_retry", lambda _c, _u: _FakeResp(html))
+
+    _mock(
+        dogan,
+        '<div class="kitap"><a class="kitapkare" href="/kitap/venedikte-olum">'
+        '<img src="/img/v.jpg" alt="Venedik\'te Ölüm"/>'
+        '<div class="k-baslik"><p>Venedik\'te Ölüm</p></div>'
+        '<div class="k-yazar">Thomas Mann</div></a></div>',
+    )
+    b = dogan.DoganScraper().fetch_series("https://www.dogankitap.com.tr/kitaplarimiz/klasikler", max_pages=1)
+    assert len(b) == 1 and b[0].title == "Venedik'te Ölüm" and b[0].author == "Thomas Mann"
+
+    _mock(
+        yordam,
+        '<div class="home_item_prd"><div class="image_container">'
+        '<a href="https://www.yordamkitap.com/felsefenin-sefaleti"><img data-src="https://cdn/f.webp"/></a></div>'
+        '<div class="name"><a href="https://www.yordamkitap.com/felsefenin-sefaleti">FELSEFENİN SEFALETİ</a></div>'
+        '<div class="writer"><a href="/karl-marx">Karl MARX</a></div></div>',
+    )
+    b = yordam.YordamScraper().fetch_series("https://www.yordamkitap.com/kitaplar/marksist-klasikler-dizisi", max_pages=1)
+    assert len(b) == 1 and b[0].title == "Felsefenin Sefaleti" and b[0].author == "Karl MARX"
+
+    _mock(
+        timas,
+        '<div class="product-item" data-toggle="product">'
+        '<a data-toggle="product-url" href="/beyaz-zambaklar-ulkesinde" title="Beyaz Zambaklar Ülkesinde">'
+        '<img data-toggle="product-image" data-src="https://timas.com.tr/b.jpg"/></a></div>',
+    )
+    b = timas.TimasScraper().fetch_series("https://timas.com.tr/klasik-kitaplar", max_pages=1)
+    assert len(b) == 1 and b[0].title == "Beyaz Zambaklar Ülkesinde"
+
+    _mock(
+        ketebe,
+        '<div data-toggle="product">'
+        '<a data-toggle="product-url" href="/ayasli-ile-kiracilari" title="Ayaşlı İle Kiracıları">'
+        '<img data-toggle="product-image" data-src="https://ketebe.tsoftstatic.com/a.jpg"/></a></div>',
+    )
+    b = ketebe.KetebeScraper().fetch_series("https://www.ketebe.com/ketebe-klasikler", max_pages=1)
+    assert len(b) == 1 and b[0].title == "Ayaşlı İle Kiracıları"
+
+
+def test_multisource_adapter_merges_filters_and_recovers(monkeypatch):
+    from app.scrapers.base import ScrapedBook
+    from app.scrapers.multisource import MultiSourceScraper
+
+    assert detect_adapter("multisource://search?q=Can+Kisa+Klasikler&publisher=Can") == "multisource"
+
+    scraper = MultiSourceScraper()
+
+    def fake_fetch_one(adapter_name: str, _target_url: str, max_pages: int):
+        if adapter_name == "kitapyurdu":
+            raise RuntimeError("transient error")
+        if adapter_name == "bkmkitap":
+            return [
+                ScrapedBook(title="Dönüşüm", author="Franz Kafka", publisher="Yapı Kredi Yayınları", cover_url=""),
+                ScrapedBook(title="İlgisiz Kitap", author="Biri", publisher="Başka Yayınevi"),
+            ]
+        if adapter_name == "kitapambari":
+            return [
+                ScrapedBook(title="Dönüşüm (Ciltli)", author="", publisher="YKY", cover_url="https://img/d.jpg"),
+                ScrapedBook(title="Dava", author="Franz Kafka", publisher="Yapı Kredi Yayınları"),
+            ]
+        return []
+
+    monkeypatch.setattr(scraper, "_fetch_one", fake_fetch_one)
+    url = (
+        "multisource://search?q=Kafka&publisher=Yap%C4%B1+Kredi+Yay%C4%B1nlar%C4%B1"
+        "&ky_url=https://www.kitapyurdu.com/dizi/x/1.html"
+        "&bkm_url=https://www.bkmkitap.com/dizi-x"
+    )
+    results = scraper.fetch_series(url, max_pages=1)
+    assert len(results) == 2
+    # 'Dönüşüm' matched 2 sources so it comes first with merged author + cover
+    assert results[0].title == "Dönüşüm"
+    assert results[0].author == "Franz Kafka"
+    assert results[0].cover_url == "https://img/d.jpg"
+    assert results[0].extra["match_count"] == 2
+    assert set(results[0].extra["sources"]) == {"bkmkitap", "kitapambari"}
+    # Unrelated publisher filtered out
+    assert all(r.title != "İlgisiz Kitap" for r in results)
+
+
+def test_otuken_and_dr_scrapers(monkeypatch):
+    from app.scrapers import otuken, dr
+
+    assert detect_adapter("https://otuken.com.tr/modul/dunya-klasikleri") == "otuken"
+    assert detect_adapter("https://www.dr.com.tr/search?q=test") == "dr"
+
+    class _FakeResp:
+        def __init__(self, text: str, status_code: int = 200):
+            self.text = text
+            self.status_code = status_code
+
+    monkeypatch.setattr(
+        otuken,
+        "http_get_with_retry",
+        lambda _c, _u: _FakeResp(
+            '<div class="bookcard">'
+            '<a class="bookcardname" href="/kitap/aclik-1">Açlık</a>'
+            '<a class="bookcardwriter" href="/kitap/aclik-1">Knut Hamsun</a>'
+            '<img src="https://otukenyayinlari.com/media/a.webp"/></div>'
+        ),
+    )
+    ob = otuken.OtukenScraper().fetch_series("https://otuken.com.tr/modul/dunya-klasikleri", max_pages=1)
+    assert len(ob) == 1 and ob[0].title == "Açlık" and ob[0].author == "Knut Hamsun" and ob[0].publisher == "Ötüken Neşriyat"
+
+    monkeypatch.setattr(
+        dr,
+        "http_get_with_retry",
+        lambda _c, _u: _FakeResp(
+            '<div class="product-card prd js-prd-item" '
+            'data-category="/kitap/roland/urunno=1" '
+            'data-gtm=\'{"item_name": "Roland Destanı", "author": "Anonim", "publisher": "Yapı Kredi Yayınları"}\'>'
+            '<a class="js-search-prd-item" href="/kitap/roland/urunno=1">'
+            '<img data-src="https://i.dr.com.tr/r.jpg" alt="Roland Destanı"/></a></div>'
+        ),
+    )
+    db_res = dr.DrScraper().fetch_series("https://www.dr.com.tr/search?q=Roland", max_pages=1)
+    assert len(db_res) == 1 and db_res[0].title == "Roland Destanı" and db_res[0].publisher == "Yapı Kredi Yayınları"

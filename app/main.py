@@ -1,28 +1,54 @@
 """FastAPI backend for Kitap Takip."""
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 import ctypes
+import re
 import sys
 import threading
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+import httpx
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from app.config import APP_VERSION, BACKUPS_DIR, BUNDLE_DIR, COVERS_DIR, DEFAULT_EXCEL_DIR, PROJECT_DIR
+from app.config import (
+    APP_VERSION,
+    BACKUPS_DIR,
+    BUNDLE_DIR,
+    COVERS_DIR,
+    DATA_DIR,
+    DEFAULT_EXCEL_DIR,
+    DEFAULT_SERIES_CONFIG,
+    HTTP_HEADERS,
+    PROJECT_DIR,
+)
 from app import db
 from app.excel_sync import import_all_excel_files, sync_statuses_to_excel
 from app.scrapers import detect_adapter, get_scraper
+from app.scrapers.base import detect_edition, normalize_title
 from app.scrapers.details import fetch_book_details
 from app.updater import check_all_active_series, check_series
 
 STATIC_DIR = BUNDLE_DIR / "static"
+LOGOS_DIR = DATA_DIR / "logos"
+LOGOS_DIR.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="Libretto", version=APP_VERSION)
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    db.init_db()
+    stats = db.get_dashboard_stats()
+    if stats["total_series"] == 0 and DEFAULT_EXCEL_DIR.exists():
+        import_all_excel_files(DEFAULT_EXCEL_DIR)
+    yield
+
+
+app = FastAPI(title="Libretto", version=APP_VERSION, lifespan=lifespan)
 
 # Global background update state for live progress polling
 _check_lock = threading.Lock()
@@ -33,14 +59,6 @@ _check_state: dict[str, Any] = {
     "current_series": "",
     "last_result": None,
 }
-
-
-@app.on_event("startup")
-def on_startup() -> None:
-    db.init_db()
-    stats = db.get_dashboard_stats()
-    if stats["total_series"] == 0 and DEFAULT_EXCEL_DIR.exists():
-        import_all_excel_files(DEFAULT_EXCEL_DIR)
 
 
 # --- Pydantic models ---
@@ -68,11 +86,30 @@ class SeriesPatch(BaseModel):
     auto_update: bool | None = None
 
 
+class BookCreate(BaseModel):
+    series_id: int
+    title: str
+    author: str = ""
+    publisher: str = ""
+    translator: str = ""
+    pages: str = ""
+    pub_year: str = ""
+    isbn: str = ""
+    description: str = ""
+    source_url: str = ""
+    edition: str = ""
+    owned: int = 0
+    read_status: str = "unread"
+    notes: str = ""
+    tags: str = ""
+
+
 class BookPatch(BaseModel):
     owned: int | None = None
     read_status: str | None = None
     rating: int | None = None
     notes: str | None = None
+    tags: str | None = None
     is_new: int | None = None
     title: str | None = None
     author: str | None = None
@@ -106,7 +143,7 @@ def api_create_series(body: SeriesCreate):
         raise HTTPException(status_code=400, detail="Dizi adı boş olamaz.")
 
     url = body.source_url.strip()
-    adapter = body.adapter.strip() or (detect_adapter(url) if url else "manual")
+    adapter = body.adapter.strip() or ("multisource" if url else "manual")
     excel_path = body.excel_path.strip()
     if not excel_path:
         excel_path = str(Path(db.get_setting("excel_dir", str(DEFAULT_EXCEL_DIR))) / "Kitap Dizileri.xlsx")
@@ -198,6 +235,91 @@ def api_import_excel(folder: str = ""):
     return import_all_excel_files(target)
 
 
+@app.post("/api/series/sync-defaults")
+def api_sync_default_series():
+    """Add any missing publisher series defined in DEFAULT_SERIES_CONFIG into the database."""
+    existing_names = {s["name"] for s in db.list_series_with_stats()}
+    excel_path = str(Path(db.get_setting("excel_dir", str(DEFAULT_EXCEL_DIR))) / "Kitap Dizileri.xlsx")
+    added: list[str] = []
+    for name, cfg in DEFAULT_SERIES_CONFIG.items():
+        if name in existing_names:
+            continue
+        db.upsert_series(
+            name=name,
+            publisher=cfg.get("publisher", ""),
+            adapter=cfg.get("adapter", "generic"),
+            source_url=cfg.get("source_url", ""),
+            excel_path=excel_path,
+            sheet_name=name[:31],
+            auto_update=bool(cfg.get("auto_update", True)),
+            is_static=False,
+        )
+        added.append(name)
+    return {"added_count": len(added), "added": added, "total_defaults": len(DEFAULT_SERIES_CONFIG)}
+
+
+@app.post("/api/books")
+def api_create_book(body: BookCreate):
+    series = db.get_series(body.series_id)
+    if not series:
+        raise HTTPException(status_code=404, detail="Dizi bulunamadı.")
+    title = body.title.strip()
+    if not title:
+        raise HTTPException(status_code=400, detail="Kitap adı boş olamaz.")
+    edition = body.edition.strip() or detect_edition(title, body.source_url)
+    book_id = db.add_book(
+        series_id=body.series_id,
+        title=title,
+        normalized_title=normalize_title(title),
+        author=body.author.strip(),
+        publisher=body.publisher.strip() or series.get("publisher", ""),
+        translator=body.translator.strip(),
+        pages=body.pages.strip(),
+        pub_year=body.pub_year.strip(),
+        isbn=body.isbn.strip(),
+        description=body.description.strip(),
+        source_url=body.source_url.strip(),
+        edition=edition,
+        owned=int(bool(body.owned)),
+        read_status=body.read_status if body.read_status in ("unread", "reading", "read", "wishlist") else "unread",
+        notes=body.notes.strip(),
+        tags=body.tags.strip(),
+    )
+    return db.get_book(book_id)
+
+
+@app.get("/api/backup/export")
+def api_export_backup():
+    dest = db.backup_database(BACKUPS_DIR)
+    return {
+        "ok": True,
+        "path": str(dest),
+        "filename": dest.name,
+        "size_bytes": dest.stat().st_size,
+        "created_at": datetime.now().isoformat(timespec="seconds"),
+    }
+
+
+@app.get("/api/publisher-logo")
+def api_publisher_logo(domain: str = ""):
+    clean_domain = re.sub(r"[^a-zA-Z0-9.-]", "", domain.strip().lower()).lstrip(".")
+    if not clean_domain or "." not in clean_domain:
+        return Response(status_code=204)
+    cache_file = LOGOS_DIR / f"{clean_domain}.png"
+    if cache_file.exists() and cache_file.stat().st_size > 100:
+        return FileResponse(str(cache_file), media_type="image/png", headers={"Cache-Control": "public, max-age=604800"})
+    try:
+        url = f"https://www.google.com/s2/favicons?domain={clean_domain}&sz=64"
+        with httpx.Client(headers=HTTP_HEADERS, follow_redirects=True, timeout=6.0) as client:
+            resp = client.get(url)
+            if resp.status_code == 200 and len(resp.content) > 100:
+                cache_file.write_bytes(resp.content)
+                return Response(content=resp.content, media_type="image/png", headers={"Cache-Control": "public, max-age=604800"})
+    except Exception:
+        pass
+    return Response(status_code=204)
+
+
 @app.get("/api/books")
 def api_list_books(
     series_id: int | None = None,
@@ -205,9 +327,10 @@ def api_list_books(
     status: str = "",
     owned: str = "",
     edition: str = "",
+    tag: str = "",
     only_new: bool = False,
 ):
-    return db.list_books(series_id=series_id, q=q, status=status, owned=owned, edition=edition, only_new=only_new)
+    return db.list_books(series_id=series_id, q=q, status=status, owned=owned, edition=edition, tag=tag, only_new=only_new)
 
 
 @app.get("/api/books/{book_id}")

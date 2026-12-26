@@ -131,6 +131,120 @@ DEFAULT_SERIES_CONFIG = {
         "source_url": "https://jaguarkitap.com/kitaplar/prospero-serisi/",
         "auto_update": True,
     },
+    # --- Doğan Kitap ---
+    "Doğan Klasikler": {
+        "publisher": "Doğan Kitap",
+        "adapter": "dogan",
+        "source_url": "https://www.dogankitap.com.tr/kitaplarimiz/klasikler",
+        "auto_update": True,
+    },
+    "Doğan Popüler Bilim (Logos)": {
+        "publisher": "Doğan Kitap",
+        "adapter": "dogan",
+        "source_url": "https://www.dogankitap.com.tr/kitaplarimiz/populer-bilim-logos",
+        "auto_update": True,
+    },
+    "Doğan Polisiye / Gerilim": {
+        "publisher": "Doğan Kitap",
+        "adapter": "dogan",
+        "source_url": "https://www.dogankitap.com.tr/kitaplarimiz/polisiye-gerilim",
+        "auto_update": True,
+    },
+    "Doğan Bilim Kurgu": {
+        "publisher": "Doğan Kitap",
+        "adapter": "dogan",
+        "source_url": "https://www.dogankitap.com.tr/kitaplarimiz/bilim-kurgu",
+        "auto_update": True,
+    },
+    # --- Yordam Kitap ---
+    "Yordam Marksist Klasikler": {
+        "publisher": "Yordam Kitap",
+        "adapter": "yordam",
+        "source_url": "https://www.yordamkitap.com/kitaplar/marksist-klasikler-dizisi",
+        "auto_update": True,
+    },
+    "Yordam Klasikler": {
+        "publisher": "Yordam Kitap",
+        "adapter": "yordam",
+        "source_url": "https://www.yordamkitap.com/kitaplar-klasikler",
+        "auto_update": True,
+    },
+    # --- Timaş Yayınları ---
+    "Timaş Klasikler": {
+        "publisher": "Timaş Yayınları",
+        "adapter": "timas",
+        "source_url": "https://timas.com.tr/klasik-kitaplar",
+        "auto_update": True,
+    },
+    # --- Ketebe Yayınları ---
+    "Ketebe Klasikler": {
+        "publisher": "Ketebe Yayınları",
+        "adapter": "ketebe",
+        "source_url": "https://www.ketebe.com/ketebe-klasikler",
+        "auto_update": True,
+    },
+    "Ketebe Felsefe-Bilim Dizisi": {
+        "publisher": "Ketebe Yayınları",
+        "adapter": "ketebe",
+        "source_url": "https://www.ketebe.com/felsefe-bilim-dizisi",
+        "auto_update": True,
+    },
+    "Ketebe Dünya Klasikleri": {
+        "publisher": "Ketebe Yayınları",
+        "adapter": "ketebe",
+        "source_url": "https://www.ketebe.com/dunya-klasikleri",
+        "auto_update": True,
+    },
+    "Ketebe Klasik İslam Düşüncesi": {
+        "publisher": "Ketebe Yayınları",
+        "adapter": "ketebe",
+        "source_url": "https://www.ketebe.com/klasik-islam-dusuncesi",
+        "auto_update": True,
+    },
+    # --- Prestigious Series via Kitapambarı (Cloudflare / Search-based) ---
+    "İş Bankası Bilim Dizisi": {
+        "publisher": "Türkiye İş Bankası Kültür Yayınları",
+        "adapter": "iskultur",
+        "source_url": "https://www.iskultur.com.tr/kitap/bilim-dizisi",
+        "auto_update": True,
+    },
+    "Kronik Kitap Osprey": {
+        "publisher": "Kronik Kitap",
+        "adapter": "kitapambari",
+        "source_url": "https://www.kitapambari.com/arama?q=Kronik+Kitap+Osprey",
+        "auto_update": True,
+    },
+    "YKY Cogito": {
+        "publisher": "Yapı Kredi Yayınları",
+        "adapter": "kitapambari",
+        "source_url": "https://www.kitapambari.com/arama?q=Cogito",
+        "auto_update": True,
+    },
+    "YKY Doğan Kardeş": {
+        "publisher": "Yapı Kredi Yayınları",
+        "adapter": "kitapambari",
+        "source_url": "https://www.kitapambari.com/arama?q=Do%C4%9Fan+Karde%C5%9F",
+        "auto_update": True,
+    },
+    # --- Ötüken Neşriyat ---
+    "Ötüken Dünya Klasikleri": {
+        "publisher": "Ötüken Neşriyat",
+        "adapter": "otuken",
+        "source_url": "https://otuken.com.tr/modul/dunya-klasikleri",
+        "auto_update": True,
+    },
+    "Ötüken Türk Klasikleri": {
+        "publisher": "Ötüken Neşriyat",
+        "adapter": "otuken",
+        "source_url": "https://otuken.com.tr/modul/turk-klasikleri",
+        "auto_update": True,
+    },
+    "Ötüken Modern Klasikler": {
+        "publisher": "Ötüken Neşriyat",
+        "adapter": "otuken",
+        "source_url": "https://otuken.com.tr/modul/modern-klasikler",
+        "auto_update": True,
+    },
 }
 
 HTTP_HEADERS = {

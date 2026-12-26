@@ -4,9 +4,10 @@ from __future__ import annotations
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Iterator
 
-from app.config import DB_PATH
+from app.config import BACKUPS_DIR, DB_PATH
 
 
 def _now_iso() -> str:
@@ -15,9 +16,11 @@ def _now_iso() -> str:
 
 @contextmanager
 def get_conn() -> Iterator[sqlite3.Connection]:
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=10.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("PRAGMA busy_timeout = 5000")
     try:
         yield conn
         conn.commit()
@@ -26,6 +29,17 @@ def get_conn() -> Iterator[sqlite3.Connection]:
         raise
     finally:
         conn.close()
+
+
+def backup_database(target_dir: Path | None = None) -> Path:
+    """Create a consistent timestamped SQLite backup using the online backup API."""
+    dest_dir = Path(target_dir) if target_dir is not None else BACKUPS_DIR
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    dest_path = dest_dir / f"kitap_takip_{ts}.db"
+    with sqlite3.connect(DB_PATH, timeout=10.0) as src, sqlite3.connect(dest_path) as dst:
+        src.backup(dst)
+    return dest_path
 
 
 def init_db() -> None:
@@ -72,6 +86,7 @@ def init_db() -> None:
                 read_status TEXT DEFAULT 'unread', -- unread | reading | read | wishlist
                 rating INTEGER DEFAULT 0,
                 notes TEXT DEFAULT '',
+                tags TEXT DEFAULT '',
                 -- Sync metadata
                 excel_row INTEGER,
                 is_new INTEGER DEFAULT 0,
@@ -106,6 +121,8 @@ def init_db() -> None:
         book_cols = {r["name"] for r in conn.execute("PRAGMA table_info(books)").fetchall()}
         if "edition" not in book_cols:
             conn.execute("ALTER TABLE books ADD COLUMN edition TEXT DEFAULT 'paperback'")
+        if "tags" not in book_cols:
+            conn.execute("ALTER TABLE books ADD COLUMN tags TEXT DEFAULT ''")
         # Backfill accurate edition tags for any previously imported/fetched Ciltli or Sert Kapak books
         conn.execute(
             """
@@ -228,6 +245,7 @@ def list_books(
     status: str = "",
     owned: str = "",
     edition: str = "",
+    tag: str = "",
     only_new: bool = False,
 ) -> list[dict[str, Any]]:
     clauses = []
@@ -236,9 +254,9 @@ def list_books(
         clauses.append("b.series_id = ?")
         params.append(series_id)
     if q:
-        clauses.append("(b.title LIKE ? OR b.author LIKE ? OR b.publisher LIKE ? OR b.notes LIKE ?)")
+        clauses.append("(b.title LIKE ? OR b.author LIKE ? OR b.publisher LIKE ? OR b.notes LIKE ? OR COALESCE(b.tags, '') LIKE ? OR b.isbn LIKE ?)")
         like = f"%{q}%"
-        params.extend([like, like, like, like])
+        params.extend([like, like, like, like, like, like])
     if status:
         clauses.append("b.read_status = ?")
         params.append(status)
@@ -249,6 +267,9 @@ def list_books(
     if edition in ("paperback", "hardcover", "sert_kapak"):
         clauses.append("b.edition = ?")
         params.append(edition)
+    if tag:
+        clauses.append("LOWER(COALESCE(b.tags, '')) LIKE ?")
+        params.append(f"%{tag.strip().lower()}%")
     if only_new:
         clauses.append("b.is_new = 1")
 
@@ -283,7 +304,7 @@ def update_book(book_id: int, fields: dict[str, Any]) -> dict[str, Any] | None:
         "order_no", "title", "normalized_title", "author", "publisher", "translator",
         "pages", "pub_year", "isbn", "description", "cover_url", "cover_local",
         "source_url", "edition", "extra_info", "owned", "read_status", "rating", "notes",
-        "excel_row", "is_new", "details_fetched_at",
+        "tags", "excel_row", "is_new", "details_fetched_at",
     }
     clean = {k: v for k, v in fields.items() if k in allowed}
     if clean:
@@ -314,6 +335,7 @@ def add_book(
     read_status: str = "unread",
     owned: int = 0,
     notes: str = "",
+    tags: str = "",
 ) -> int:
     with get_conn() as conn:
         cur = conn.execute(
@@ -321,13 +343,13 @@ def add_book(
             INSERT INTO books (
                 series_id, order_no, title, normalized_title, author, publisher,
                 translator, pages, pub_year, isbn, description, cover_url, source_url,
-                edition, extra_info, excel_row, is_new, added_at, read_status, owned, notes
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                edition, extra_info, excel_row, is_new, added_at, read_status, owned, notes, tags
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 series_id, order_no, title, normalized_title, author, publisher,
                 translator, pages, pub_year, isbn, description, cover_url, source_url,
-                edition, extra_info, excel_row, int(is_new), _now_iso(), read_status, owned, notes,
+                edition, extra_info, excel_row, int(is_new), _now_iso(), read_status, owned, notes, tags,
             ),
         )
         return int(cur.lastrowid)

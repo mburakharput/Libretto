@@ -17,7 +17,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from app.config import COVERS_DIR, HTTP_HEADERS
-from app.scrapers.base import TR_LOWER_MAP, clean_text, detect_edition, normalize_title
+from app.scrapers.base import TR_LOWER_MAP, clean_text, detect_edition, normalize_title, http_get_with_retry
 
 
 # Normalized publisher aliases for accurate edition matching & deduplication
@@ -87,7 +87,7 @@ def _download_cover(cover_url: str, client: httpx.Client) -> str:
     if dest.exists() and dest.stat().st_size > 500:
         return fname
     try:
-        r = client.get(cover_url, timeout=8.0)
+        r = http_get_with_retry(client, cover_url, timeout=8.0)
         if r.status_code == 200 and len(r.content) > 500:
             dest.write_bytes(r.content)
             return fname
@@ -423,14 +423,14 @@ def _search_google_books(title: str, author: str, publisher: str) -> tuple[dict,
     best_info: dict = {}
     try:
         with httpx.Client(headers=HTTP_HEADERS, timeout=6.0) as client:
-            r = client.get(
+            r = http_get_with_retry(client, 
                 "https://www.googleapis.com/books/v1/volumes",
                 params={"q": q, "maxResults": 8, "langRestrict": "tr"},
             )
             items = (r.json().get("items") or []) if r.status_code == 200 else []
             if not items and publisher:
                 q2 = f"intitle:{title}" + (f"+inauthor:{author}" if author else "")
-                r2 = client.get(
+                r2 = http_get_with_retry(client, 
                     "https://www.googleapis.com/books/v1/volumes",
                     params={"q": q2, "maxResults": 8, "langRestrict": "tr"},
                 )
@@ -482,7 +482,7 @@ def _search_open_library(title: str, author: str) -> tuple[dict, list[dict]]:
         if author:
             params["author"] = author
         with httpx.Client(headers=HTTP_HEADERS, timeout=6.0) as client:
-            r = client.get("https://openlibrary.org/search.json", params=params)
+            r = http_get_with_retry(client, "https://openlibrary.org/search.json", params=params)
             if r.status_code != 200:
                 return {}, []
             docs = r.json().get("docs") or []
@@ -526,7 +526,7 @@ def _fetch_direct_url(existing_url: str, publisher: str) -> dict:
         return {}
     try:
         with httpx.Client(headers=HTTP_HEADERS, follow_redirects=True, timeout=8.0) as client:
-            r = client.get(existing_url)
+            r = http_get_with_retry(client, existing_url)
             if r.status_code != 200:
                 return {}
             soup = BeautifulSoup(r.text, "lxml")

@@ -15,6 +15,13 @@ from app.scrapers.everest import EverestScraper
 from app.scrapers.ayrinti import AyrintiScraper
 from app.scrapers.sel import SelScraper
 from app.scrapers.jaguar import JaguarScraper
+from app.scrapers.dogan import DoganScraper
+from app.scrapers.yordam import YordamScraper
+from app.scrapers.timas import TimasScraper
+from app.scrapers.ketebe import KetebeScraper
+from app.scrapers.otuken import OtukenScraper
+from app.scrapers.dr import DrScraper
+from app.scrapers.multisource import MultiSourceScraper
 from app.scrapers.generic import GenericScraper
 
 SCRAPERS: dict[str, BaseSeriesScraper] = {
@@ -29,12 +36,21 @@ SCRAPERS: dict[str, BaseSeriesScraper] = {
     "ayrinti": AyrintiScraper(),
     "sel": SelScraper(),
     "jaguar": JaguarScraper(),
+    "dogan": DoganScraper(),
+    "yordam": YordamScraper(),
+    "timas": TimasScraper(),
+    "ketebe": KetebeScraper(),
+    "otuken": OtukenScraper(),
+    "dr": DrScraper(),
+    "multisource": MultiSourceScraper(),
     "generic": GenericScraper(),
 }
 
 
-def detect_adapter(url: str) -> str:
-    host = (urlparse(url).netloc or "").lower()
+def detect_adapter_handler(url: str) -> str:
+    """Internal domain-to-parser router used by the unified multisource adapter."""
+    parsed = urlparse(url)
+    host = (parsed.netloc or "").lower()
     if "iskultur.com.tr" in host:
         return "iskultur"
     if "iletisim.com.tr" in host:
@@ -57,11 +73,33 @@ def detect_adapter(url: str) -> str:
         return "sel"
     if "jaguarkitap.com" in host:
         return "jaguar"
+    if "dogankitap.com.tr" in host:
+        return "dogan"
+    if "yordamkitap.com" in host:
+        return "yordam"
+    if "timas.com.tr" in host:
+        return "timas"
+    if "ketebe.com" in host:
+        return "ketebe"
+    if "otuken.com.tr" in host:
+        return "otuken"
+    if "dr.com.tr" in host:
+        return "dr"
     return "generic"
 
 
+def detect_adapter(url: str) -> str:
+    """Keep public adapter detection compatible while routing unknown/multisource URLs cleanly."""
+    parsed = urlparse(url)
+    if (parsed.scheme or "").lower() == "multisource":
+        return "multisource"
+    return detect_adapter_handler(url)
+
+
 def get_scraper(adapter: str, url: str = "") -> BaseSeriesScraper:
-    if adapter and adapter in SCRAPERS:
+    """Always returns the unified multisource adapter when no explicit legacy key is requested."""
+    if adapter == "multisource" or not adapter or adapter == "auto":
+        return SCRAPERS["multisource"]
+    if adapter in SCRAPERS:
         return SCRAPERS[adapter]
-    detected = detect_adapter(url)
-    return SCRAPERS.get(detected, SCRAPERS["generic"])
+    return SCRAPERS["multisource"]

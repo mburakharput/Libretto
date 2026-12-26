@@ -24,7 +24,8 @@
 
 ## Öne Çıkan Özellikler
 
-- **Otomatik Yayınevi Dizi Takibi:** Türkiye İş Bankası Kültür Yayınları, İletişim Yayınları, İthaki Yayınları, Yapı Kredi Yayınları ve Kitapyurdu / Kitapambarı / BKM Kitap üzerindeki herhangi bir yayınevi dizisinde yeni çıkan kitapları otomatik tespit eder.
+- **Ortak `multisource` Adaptörü & Geniş Yayınevi Desteği:** Türkiye İş Bankası Kültür Yayınları, İletişim, İthaki, Alfa, Everest, Ayrıntı, Sel, Jaguar, Doğan Kitap, Yordam Kitap, Timaş, Ketebe ve Ötüken Neşriyat dizilerini doğrudan tarar. Doğrudan erişilemeyen yayınevleri (ör. YKY, Can Yayınları) için **D&R + Kitapambarı** kaynaklarını ortak `multisource` adaptörü üzerinden birleştirip yayınevi tutarlılığına göre tekilleştirir.
+- **SQLite WAL, Online Yedekleme & Etiketler:** `WAL` modu, tek tıkla zaman damgalı veritabanı yedeği (`/api/backup/export`), varsayılan dizileri eşitleme (`/api/series/sync-defaults`), manuel / ISBN ile kitap ekleme (`/api/books`) ve kitap etiketleri (`tags`) desteklenir.
 - **Kapak Türü Ayrımı:** Her dizi için **Karton / Normal Kapak**, **Ciltli**, **Sert Kapak** veya **Tümü** seçeneklerini ayrı tutar; ciltli/sert kapak baskıları normal listeye karıştırmaz.
 - **Güvenli Çift Yönlü Excel Senkronizasyonu:**
   - Mevcut `.xlsx` listelerinizi (dizi listeleri, sabit okuma listeleri ve yazar odaklı listeler) otomatik içe aktarır.
@@ -99,6 +100,13 @@ libretto/
 │   ├── main.py               # FastAPI sunucusu ve REST API uç noktaları
 │   └── scrapers/
 │       ├── base.py           # Türkçe normalizasyon ve kapak türü tespiti
+│       ├── multisource.py    # Ortak çoklu kaynak adaptörü (D&R + Kitapambarı + otomatik yönlendirme)
+│       ├── dr.py             # D&R arama adaptörü (data-gtm JSON ayrıştırıcı)
+│       ├── otuken.py         # Ötüken Neşriyat adaptörü
+│       ├── dogan.py          # Doğan Kitap adaptörü
+│       ├── ketebe.py         # Ketebe Yayınları adaptörü
+│       ├── yordam.py         # Yordam Kitap adaptörü
+│       ├── timas.py          # Timaş Yayınları adaptörü
 │       ├── iskultur.py       # Türkiye İş Bankası Kültür Yayınları adaptörü
 │       ├── iletisim.py       # İletişim Yayınları adaptörü
 │       ├── ithaki.py         # İthaki Yayın Grubu adaptörü

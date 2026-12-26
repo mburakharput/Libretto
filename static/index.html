@@ -205,6 +205,9 @@
             <button onclick="setDisplayMode('table')" id="mode-table" class="px-2.5 py-1.5 text-xs bg-brand-600 text-white" title="Liste Görünümü">☰ Liste</button>
             <button onclick="setDisplayMode('grid')" id="mode-grid" class="px-2.5 py-1.5 text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white" title="Kapak Görünümü">▦ Kapak</button>
           </div>
+          <button onclick="openAddBookModal()" class="px-2.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-xs font-medium transition" title="Manuel veya ISBN ile Kitap Ekle">
+            + Kitap Ekle
+          </button>
         </div>
       </div>
 
@@ -324,6 +327,12 @@
           <button onclick="openFolder('backups')" class="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium transition">
             🛡️ Yedekler Klasörünü Aç
           </button>
+          <button onclick="exportBackupNow()" class="py-2 px-3 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-700 dark:text-emerald-300 text-xs font-medium transition">
+            💾 Şimdi Yedek Al
+          </button>
+          <button onclick="syncDefaultSeries()" class="py-2 px-3 rounded-xl bg-brand-600/15 hover:bg-brand-600/25 text-brand-700 dark:text-brand-300 text-xs font-medium transition">
+            🔄 Varsayılan Dizileri Eşitle
+          </button>
         </div>
         <div class="pt-1 space-y-2">
           <button onclick="runScraperHealthCheck()" id="btn-health-check" class="w-full py-2 px-3 rounded-xl bg-brand-600/15 hover:bg-brand-600/25 text-brand-700 dark:text-brand-300 text-xs font-medium transition">
@@ -347,6 +356,63 @@
         <button onclick="closeLogsModal()" class="text-slate-400 hover:text-slate-800 dark:hover:text-white">✕</button>
       </div>
       <div id="logs-body" class="flex-1 overflow-y-auto p-4 space-y-2 custom-scroll"></div>
+    </div>
+  </div>
+
+  <!-- ADD BOOK MODAL -->
+  <div id="book-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="font-semibold text-base">Manuel Kitap Ekle</h3>
+        <button onclick="closeAddBookModal()" class="text-slate-400 hover:text-slate-800 dark:hover:text-white">✕</button>
+      </div>
+      <form id="add-book-form" onsubmit="submitAddBook(event)" class="p-5 space-y-3.5">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Dizi / Liste *</label>
+          <select id="new-book-series" required class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-brand-500"></select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Kitap Adı *</label>
+            <input type="text" id="new-book-title" required placeholder="Örn: Dönüşüm" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Yazar</label>
+            <input type="text" id="new-book-author" placeholder="Örn: Franz Kafka" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">ISBN</label>
+            <input type="text" id="new-book-isbn" placeholder="978..." class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Etiketler (virgülle)</label>
+            <input type="text" id="new-book-tags" placeholder="klasik, favori" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-brand-500" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Okuma Durumu</label>
+            <select id="new-book-status" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-brand-500">
+              <option value="unread">Okunmadı</option>
+              <option value="reading">Okunuyor</option>
+              <option value="read">Okundu</option>
+              <option value="wishlist">İstek Listesi</option>
+            </select>
+          </div>
+          <div class="flex items-end pb-2">
+            <label class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+              <input type="checkbox" id="new-book-owned" class="rounded border-slate-300 dark:border-slate-700 text-brand-500" />
+              <span>Kitaplığımda var</span>
+            </label>
+          </div>
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" onclick="closeAddBookModal()" class="px-4 py-2 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-sm">İptal</button>
+          <button type="submit" id="btn-submit-book" class="px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-sm font-medium">Kitabı Ekle</button>
+        </div>
+      </form>
     </div>
   </div>
 

@@ -8,7 +8,7 @@ const state = {
   displayMode: localStorage.getItem('kt_display_mode') || 'table', // 'table' | 'grid'
   layoutMode: localStorage.getItem('kt_layout') || 'wide', // 'narrow' | 'compact' | 'wide'
   theme: localStorage.getItem('kt_theme') || 'dark', // 'dark' | 'light'
-  collapsedPublishers: {},
+  expandedPublishers: {},
   pollTimer: null,
 };
 
@@ -27,6 +27,10 @@ const PUBLISHER_DOMAINS = [
   { match: ['pegasus'], domain: 'pegasusyayinlari.com', abbr: 'PG', color: 'bg-cyan-700' },
   { match: ['kronik'], domain: 'kronikkitap.com', abbr: 'KR', color: 'bg-stone-700' },
   { match: ['jaguar'], domain: 'jaguarkitap.com', abbr: 'JG', color: 'bg-yellow-700' },
+  { match: ['yordam'], domain: 'yordamkitap.com', abbr: 'YR', color: 'bg-red-800' },
+  { match: ['timaş', 'timas'], domain: 'timas.com.tr', abbr: 'TM', color: 'bg-teal-600' },
+  { match: ['ketebe'], domain: 'ketebe.com', abbr: 'KT', color: 'bg-amber-700' },
+  { match: ['ötüken', 'otuken'], domain: 'otuken.com.tr', abbr: 'ÖT', color: 'bg-red-900' },
 ];
 
 function getPublisherBrand(publisherName, sampleUrl = '') {
@@ -34,7 +38,7 @@ function getPublisherBrand(publisherName, sampleUrl = '') {
   for (const p of PUBLISHER_DOMAINS) {
     if (p.match.some((m) => low.includes(m))) {
       return {
-        logoUrl: `https://www.google.com/s2/favicons?domain=${p.domain}&sz=64`,
+        logoUrl: `/api/publisher-logo?domain=${encodeURIComponent(p.domain)}`,
         abbr: p.abbr,
         color: p.color,
       };
@@ -45,7 +49,7 @@ function getPublisherBrand(publisherName, sampleUrl = '') {
   try {
     if (sampleUrl && sampleUrl.startsWith('http')) {
       const host = new URL(sampleUrl).hostname.replace(/^www\./, '');
-      if (!host.includes('kitapyurdu') && !host.includes('bkmkitap')) {
+      if (!host.includes('kitapyurdu') && !host.includes('bkmkitap') && !host.includes('kitapambari')) {
         domain = host;
       }
     }
@@ -53,7 +57,7 @@ function getPublisherBrand(publisherName, sampleUrl = '') {
   const words = (publisherName || 'DY').trim().split(/\s+/);
   const abbr = words.length >= 2 ? (words[0][0] + words[1][0]).toUpperCase() : (publisherName || 'DY').slice(0, 2).toUpperCase();
   return {
-    logoUrl: domain ? `https://www.google.com/s2/favicons?domain=${domain}&sz=64` : '',
+    logoUrl: domain ? `/api/publisher-logo?domain=${encodeURIComponent(domain)}` : '',
     abbr,
     color: 'bg-slate-600',
   };
@@ -76,7 +80,7 @@ function renderPublisherLogo(publisherName, sampleUrl = '') {
 }
 
 function togglePublisherGroup(pubKey) {
-  state.collapsedPublishers[pubKey] = !state.collapsedPublishers[pubKey];
+  state.expandedPublishers[pubKey] = !state.expandedPublishers[pubKey];
   renderSidebar();
 }
 
@@ -319,7 +323,7 @@ function renderSidebar() {
     let html = '';
     for (const [pub, items] of groups.entries()) {
       const pubKey = pub;
-      const collapsed = Boolean(state.collapsedPublishers[pubKey]);
+      const collapsed = !state.expandedPublishers[pubKey];
       const sampleUrl = items.find((i) => i.source_url)?.source_url || '';
       const groupNew = items.reduce((acc, x) => acc + (x.new_count || 0), 0);
       html += `
@@ -881,6 +885,23 @@ function renderBookDetail(b, isLoadingDetails = false) {
       </p>
     </div>
 
+    <!-- Tags -->
+    <div>
+      <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Etiketler (virgülle ayırın)</label>
+      <div class="flex gap-2">
+        <input
+          type="text"
+          id="book-tags-input"
+          value="${esc(b.tags || '')}"
+          placeholder="ör. klasik, favori, ödüllü"
+          class="flex-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-brand-500"
+        />
+        <button onclick="saveBookTags(${b.id})" class="px-3 py-1 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs text-slate-800 dark:text-slate-200 shrink-0">
+          Kaydet
+        </button>
+      </div>
+    </div>
+
     <!-- Notes -->
     <div>
       <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Kişisel Notlarım</label>
@@ -943,6 +964,78 @@ async function saveBookNotes(bookId) {
   const notes = document.getElementById('book-notes-input').value;
   await setBookField(bookId, { notes });
   showToast('Not kaydedildi.');
+}
+
+async function saveBookTags(bookId) {
+  const tags = document.getElementById('book-tags-input').value.trim();
+  await setBookField(bookId, { tags });
+  showToast('Etiketler kaydedildi.');
+}
+
+function openAddBookModal() {
+  const sel = document.getElementById('new-book-series');
+  if (!sel) return;
+  sel.innerHTML = state.series
+    .map((s) => `<option value="${s.id}" ${state.selectedSeriesId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`)
+    .join('');
+  document.getElementById('add-book-form').reset();
+  if (state.selectedSeriesId) sel.value = String(state.selectedSeriesId);
+  document.getElementById('book-modal').classList.remove('hidden');
+}
+
+function closeAddBookModal() {
+  const m = document.getElementById('book-modal');
+  if (m) m.classList.add('hidden');
+}
+
+async function submitAddBook(e) {
+  e.preventDefault();
+  const btn = document.getElementById('btn-submit-book');
+  btn.disabled = true;
+  try {
+    const payload = {
+      series_id: Number(document.getElementById('new-book-series').value),
+      title: document.getElementById('new-book-title').value.trim(),
+      author: document.getElementById('new-book-author').value.trim(),
+      isbn: document.getElementById('new-book-isbn').value.trim(),
+      tags: document.getElementById('new-book-tags').value.trim(),
+      read_status: document.getElementById('new-book-status').value,
+      owned: document.getElementById('new-book-owned').checked ? 1 : 0,
+    };
+    await api('/api/books', { method: 'POST', body: JSON.stringify(payload) });
+    closeAddBookModal();
+    showToast(`"${payload.title}" eklendi.`);
+    await refreshAll();
+    updateHeader();
+  } catch (err) {
+    showToast('Kitap eklenemedi: ' + err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function exportBackupNow() {
+  try {
+    const res = await api('/api/backup/export');
+    showToast(`Yedek oluşturuldu: ${res.filename}`);
+  } catch (e) {
+    showToast('Yedekleme hatası: ' + e.message, true);
+  }
+}
+
+async function syncDefaultSeries() {
+  try {
+    const res = await api('/api/series/sync-defaults', { method: 'POST' });
+    showToast(
+      res.added_count > 0
+        ? `${res.added_count} yeni varsayılan dizi eklendi.`
+        : 'Tüm varsayılan diziler zaten mevcut.'
+    );
+    await refreshAll();
+    updateHeader();
+  } catch (e) {
+    showToast('Eşitleme hatası: ' + e.message, true);
+  }
 }
 
 async function clearNewBadges(seriesId = null) {

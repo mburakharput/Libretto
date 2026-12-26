@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import re
+import time
 import unicodedata
 
 
@@ -81,6 +82,26 @@ class ScrapedBook:
     @property
     def normalized_title(self) -> str:
         return normalize_title(self.title)
+
+
+def http_get_with_retry(client, url: str, retries: int = 2, backoff: float = 0.8, **kwargs):
+    """Fetch a URL with simple retry/backoff for transient network errors or 429/5xx."""
+    last_exc = None
+    for attempt in range(retries + 1):
+        try:
+            resp = client.get(url, **kwargs)
+            if resp.status_code in (429, 502, 503, 504) and attempt < retries:
+                time.sleep(backoff * (attempt + 1))
+                continue
+            return resp
+        except Exception as exc:
+            last_exc = exc
+            if attempt < retries:
+                time.sleep(backoff * (attempt + 1))
+                continue
+            raise
+    if last_exc is not None:
+        raise last_exc
 
 
 class BaseSeriesScraper:

@@ -7,7 +7,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from app.config import HTTP_HEADERS
-from app.scrapers.base import BaseSeriesScraper, ScrapedBook, clean_text
+from app.scrapers.base import BaseSeriesScraper, ScrapedBook, clean_text, http_get_with_retry
 
 
 class GenericScraper(BaseSeriesScraper):
@@ -18,7 +18,7 @@ class GenericScraper(BaseSeriesScraper):
         seen_titles: set[str] = set()
 
         with httpx.Client(headers=HTTP_HEADERS, follow_redirects=True, timeout=25.0) as client:
-            resp = client.get(url)
+            resp = http_get_with_retry(client, url)
             if resp.status_code != 200:
                 return books
             soup = BeautifulSoup(resp.text, "lxml")

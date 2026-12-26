@@ -6,7 +6,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from app.config import HTTP_HEADERS
-from app.scrapers.base import BaseSeriesScraper, ScrapedBook, clean_text
+from app.scrapers.base import BaseSeriesScraper, ScrapedBook, clean_text, http_get_with_retry
 
 
 def _with_p(url: str, page: int) -> str:
@@ -29,7 +29,7 @@ class AlfaScraper(BaseSeriesScraper):
         with httpx.Client(headers=HTTP_HEADERS, follow_redirects=True, timeout=25.0) as client:
             for page in range(1, max_pages + 1):
                 page_url = _with_p(url, page)
-                resp = client.get(page_url)
+                resp = http_get_with_retry(client, page_url)
                 if resp.status_code != 200:
                     break
                 soup = BeautifulSoup(resp.text, "lxml")
