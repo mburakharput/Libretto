@@ -302,3 +302,122 @@ def test_otuken_and_dr_scrapers(monkeypatch):
     )
     db_res = dr.DrScraper().fetch_series("https://www.dr.com.tr/search?q=Roland", max_pages=1)
     assert len(db_res) == 1 and db_res[0].title == "Roland Destanı" and db_res[0].publisher == "Yapı Kredi Yayınları"
+
+
+def test_updater_diff_backfill_and_error_logging(isolated_env: Path, monkeypatch):
+    from app import updater
+    from app.scrapers.base import ScrapedBook
+
+    sid = db.upsert_series(
+        name="Test Dizi",
+        publisher="Test Yay",
+        adapter="multisource",
+        source_url="https://example.com/series",
+        auto_update=True,
+    )
+    # Existing book missing author and cover
+    existing_id = db.add_book(
+        series_id=sid,
+        title="Var Olan Kitap",
+        normalized_title=normalize_title("Var Olan Kitap"),
+        order_no=1,
+    )
+
+    class _FakeScraper:
+        def fetch_series(self, _url: str, max_pages: int = 25):
+            return [
+                ScrapedBook(title="Var Olan Kitap", author="Yeni Yazar", cover_url="https://img/v.jpg"),
+                ScrapedBook(title="Yeni Kitap", author="Başka Yazar"),
+            ]
+
+    monkeypatch.setattr(updater, "get_scraper", lambda _a, _u: _FakeScraper())
+    res = updater.check_series(sid, sync_excel=False)
+    assert res["ok"] is True
+    assert res["new_count"] == 1
+    assert res["enriched_existing"] == 1
+
+    # Verify backfill on existing book
+    ex = db.get_book(existing_id)
+    assert ex["author"] == "Yeni Yazar"
+    assert ex["cover_url"] == "https://img/v.jpg"
+
+    # Verify stats expose data-completeness counters
+    stats = db.get_dashboard_stats()
+    assert stats["total_books"] == 2
+    assert stats["missing_author_books"] == 0
+    assert stats["missing_cover_books"] == 1
+
+    # Verify error logging when scraper fails
+    class _FailingScraper:
+        def fetch_series(self, _url: str, max_pages: int = 25):
+            raise RuntimeError("site down")
+
+    monkeypatch.setattr(updater, "get_scraper", lambda _a, _u: _FailingScraper())
+    err_res = updater.check_series(sid, sync_excel=False)
+    assert err_res["ok"] is False
+    logs = db.list_update_logs(limit=5)
+    assert logs[0]["status"] == "error" and "site down" in logs[0]["message"]
+
+
+def test_excel_edge_cases(isolated_env: Path):
+    new_file = isolated_env / "created.xlsx"
+    res = excel_sync.append_books_to_excel(str(new_file), "Dizi", [{"title": "X"}])
+    assert res["written"] == 1 and new_file.exists()
+    empty_res = excel_sync.append_books_to_excel(str(new_file), "Dizi", [])
+    assert empty_res["written"] == 0
+
+
+def test_cloud_backup_sync_and_enrich_status(isolated_env: Path, monkeypatch):
+    cloud_dir = isolated_env / "cloud_sync"
+    cloud_dir.mkdir()
+    monkeypatch.setattr("app.main.BACKUPS_DIR", isolated_env / "backups")
+    client = TestClient(app)
+
+    s_res = client.post("/api/settings", json={"excel_dir": "", "sync_backup_dir": str(cloud_dir)})
+    assert s_res.status_code == 200
+    assert s_res.json()["sync_backup_dir"] == str(cloud_dir)
+
+    bk = client.get("/api/backup/export")
+    assert bk.status_code == 200
+    synced_to = bk.json()["synced_to"]
+    assert synced_to and Path(synced_to).exists()
+
+    en_st = client.get("/api/enrich-status")
+    assert en_st.status_code == 200
+    assert "running" in en_st.json()
+
+
+def test_openlibrary_scraper_parses_json(monkeypatch):
+    from app.scrapers import openlibrary
+
+    assert detect_adapter("https://openlibrary.org/search.json?q=Kafka") == "openlibrary"
+
+    class _FakeResp:
+        status_code = 200
+
+        def json(self):
+            return {
+                "docs": [
+                    {
+                        "key": "/works/OL1W",
+                        "title": "Dönüşüm",
+                        "author_name": ["Franz Kafka"],
+                        "publisher": ["Yapı Kredi Yayınları"],
+                        "isbn": ["9789750806000"],
+                        "first_publish_year": 1915,
+                        "number_of_pages_median": 80,
+                        "cover_i": 12345,
+                    }
+                ]
+            }
+
+    monkeypatch.setattr(openlibrary, "http_get_with_retry", lambda _c, _u, **_kw: _FakeResp())
+    books = openlibrary.OpenLibraryScraper().fetch_series(
+        "https://openlibrary.org/search.json?q=Kafka&publisher=Yap%C4%B1+Kredi",
+        max_pages=1,
+    )
+    assert len(books) == 1
+    assert books[0].title == "Dönüşüm"
+    assert books[0].author == "Franz Kafka"
+    assert books[0].isbn == "9789750806000"
+    assert books[0].cover_url.endswith("/12345-M.jpg")

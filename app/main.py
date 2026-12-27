@@ -60,6 +60,15 @@ _check_state: dict[str, Any] = {
     "last_result": None,
 }
 
+_enrich_lock = threading.Lock()
+_enrich_state: dict[str, Any] = {
+    "running": False,
+    "current": 0,
+    "total": 0,
+    "enriched": 0,
+    "current_book": "",
+}
+
 
 # --- Pydantic models ---
 
@@ -124,10 +133,21 @@ class BookPatch(BaseModel):
 
 @app.get("/api/stats")
 def api_stats():
+    import json
+    raw_health = db.get_setting("last_health_check", "")
+    health_summary = None
+    if raw_health:
+        try:
+            health_summary = json.loads(raw_health)
+        except Exception:
+            health_summary = None
     return {
         "stats": db.get_dashboard_stats(),
         "excel_dir": db.get_setting("excel_dir", str(DEFAULT_EXCEL_DIR)),
+        "sync_backup_dir": db.get_setting("sync_backup_dir", ""),
         "check_state": _check_state,
+        "enrich_state": _enrich_state,
+        "last_health": health_summary,
     }
 
 
@@ -290,14 +310,81 @@ def api_create_book(body: BookCreate):
 
 @app.get("/api/backup/export")
 def api_export_backup():
+    import shutil
     dest = db.backup_database(BACKUPS_DIR)
+    synced_to = ""
+    sync_dir_raw = db.get_setting("sync_backup_dir", "").strip()
+    if sync_dir_raw:
+        sync_dir = Path(sync_dir_raw)
+        if sync_dir.exists() and sync_dir.is_dir():
+            target = sync_dir / dest.name
+            shutil.copy2(dest, target)
+            synced_to = str(target)
     return {
         "ok": True,
         "path": str(dest),
         "filename": dest.name,
         "size_bytes": dest.stat().st_size,
+        "synced_to": synced_to,
         "created_at": datetime.now().isoformat(timespec="seconds"),
     }
+
+
+@app.post("/api/enrich-missing")
+def api_enrich_missing(limit: int = 25):
+    if _enrich_state["running"]:
+        return {"started": False, "message": "Toplu tamamlama zaten çalışıyor.", "state": _enrich_state}
+    safe_limit = max(1, min(int(limit), 200))
+
+    with db.get_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT b.*, s.name AS series_name, s.publisher AS series_publisher, s.adapter AS series_adapter, s.is_static AS series_is_static
+            FROM books b
+            JOIN series s ON s.id = b.series_id
+            WHERE (b.author IS NULL OR TRIM(b.author) = '')
+               OR ((b.cover_url IS NULL OR TRIM(b.cover_url) = '') AND (b.cover_local IS NULL OR TRIM(b.cover_local) = ''))
+            ORDER BY b.id ASC
+            LIMIT ?
+            """,
+            (safe_limit,),
+        ).fetchall()
+    targets = [dict(r) for r in rows]
+    if not targets:
+        return {"started": False, "message": "Eksik kapak veya yazarı olan kitap bulunamadı.", "total": 0}
+
+    def _worker():
+        with _enrich_lock:
+            _enrich_state["running"] = True
+            _enrich_state["current"] = 0
+            _enrich_state["total"] = len(targets)
+            _enrich_state["enriched"] = 0
+            _enrich_state["current_book"] = ""
+            try:
+                for idx, book in enumerate(targets, start=1):
+                    _enrich_state["current"] = idx
+                    _enrich_state["current_book"] = book.get("title", "")
+                    try:
+                        info = fetch_book_details(book)
+                        patch: dict[str, Any] = {"details_fetched_at": datetime.now().isoformat(timespec="seconds")}
+                        for k in ("author", "cover_url", "cover_local", "description", "translator", "pages", "pub_year", "isbn", "source_url"):
+                            if info.get(k) and not book.get(k):
+                                patch[k] = info[k]
+                        if len(patch) > 1:
+                            db.update_book(book["id"], patch)
+                            _enrich_state["enriched"] += 1
+                    except Exception:
+                        continue
+            finally:
+                _enrich_state["running"] = False
+
+    threading.Thread(target=_worker, daemon=True).start()
+    return {"started": True, "total": len(targets)}
+
+
+@app.get("/api/enrich-status")
+def api_enrich_status():
+    return _enrich_state
 
 
 @app.get("/api/publisher-logo")
@@ -500,6 +587,7 @@ class OpenFolderReq(BaseModel):
 
 class SettingsUpdateReq(BaseModel):
     excel_dir: str = ""
+    sync_backup_dir: str | None = None
 
 
 @app.post("/api/open-folder")
@@ -519,7 +607,20 @@ def api_update_settings(body: SettingsUpdateReq):
         if not p.exists():
             raise HTTPException(status_code=400, detail=f"Klasör bulunamadı: {p}")
         db.set_setting("excel_dir", str(p))
-    return {"ok": True, "excel_dir": db.get_setting("excel_dir", str(DEFAULT_EXCEL_DIR))}
+    if body.sync_backup_dir is not None:
+        raw_sync = body.sync_backup_dir.strip()
+        if raw_sync:
+            sp = Path(raw_sync)
+            if not sp.exists():
+                raise HTTPException(status_code=400, detail=f"Bulut/yedek klasörü bulunamadı: {sp}")
+            db.set_setting("sync_backup_dir", str(sp))
+        else:
+            db.set_setting("sync_backup_dir", "")
+    return {
+        "ok": True,
+        "excel_dir": db.get_setting("excel_dir", str(DEFAULT_EXCEL_DIR)),
+        "sync_backup_dir": db.get_setting("sync_backup_dir", ""),
+    }
 
 
 @app.post("/api/series/{series_id}/export-excel")
@@ -568,7 +669,15 @@ def api_health_scrapers():
 
     with ThreadPoolExecutor(max_workers=6) as pool:
         results = list(pool.map(_probe, active))
-    return {"checked": len(results), "healthy": sum(1 for r in results if r["ok"]), "results": results}
+    summary = {
+        "checked": len(results),
+        "healthy": sum(1 for r in results if r["ok"]),
+        "failed": sum(1 for r in results if not r["ok"]),
+        "checked_at": datetime.now().isoformat(timespec="seconds"),
+    }
+    import json
+    db.set_setting("last_health_check", json.dumps(summary))
+    return {**summary, "results": results}
 
 
 @app.get("/api/logs")

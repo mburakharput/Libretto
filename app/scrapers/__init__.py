@@ -21,6 +21,7 @@ from app.scrapers.timas import TimasScraper
 from app.scrapers.ketebe import KetebeScraper
 from app.scrapers.otuken import OtukenScraper
 from app.scrapers.dr import DrScraper
+from app.scrapers.openlibrary import OpenLibraryScraper
 from app.scrapers.multisource import MultiSourceScraper
 from app.scrapers.generic import GenericScraper
 
@@ -42,6 +43,7 @@ SCRAPERS: dict[str, BaseSeriesScraper] = {
     "ketebe": KetebeScraper(),
     "otuken": OtukenScraper(),
     "dr": DrScraper(),
+    "openlibrary": OpenLibraryScraper(),
     "multisource": MultiSourceScraper(),
     "generic": GenericScraper(),
 }
@@ -85,6 +87,8 @@ def detect_adapter_handler(url: str) -> str:
         return "otuken"
     if "dr.com.tr" in host:
         return "dr"
+    if "openlibrary.org" in host:
+        return "openlibrary"
     return "generic"
 
 

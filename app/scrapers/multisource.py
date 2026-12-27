@@ -102,6 +102,11 @@ class MultiSourceScraper(BaseSeriesScraper):
             targets.append(("kitapambari", cfg["kitapambari_url"]))
         elif query:
             targets.append(("kitapambari", f"https://www.kitapambari.com/arama?q={quote_plus(query)}"))
+        if query:
+            ol_params = f"q={quote_plus(query)}"
+            if expected_pub:
+                ol_params += f"&publisher={quote_plus(expected_pub)}"
+            targets.append(("openlibrary", f"https://openlibrary.org/search.json?{ol_params}"))
 
         # If caller passed a plain http(s) URL without multisource://, auto-route to the matching handler
         if not targets and url.startswith(("http://", "https://")):

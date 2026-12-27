@@ -393,7 +393,9 @@ def get_dashboard_stats() -> dict[str, Any]:
                 SUM(CASE WHEN read_status = 'read' THEN 1 ELSE 0 END) AS read_books,
                 SUM(CASE WHEN read_status = 'reading' THEN 1 ELSE 0 END) AS reading_books,
                 SUM(CASE WHEN read_status = 'wishlist' THEN 1 ELSE 0 END) AS wishlist_books,
-                SUM(CASE WHEN is_new = 1 THEN 1 ELSE 0 END) AS new_books
+                SUM(CASE WHEN is_new = 1 THEN 1 ELSE 0 END) AS new_books,
+                SUM(CASE WHEN author IS NULL OR TRIM(author) = '' THEN 1 ELSE 0 END) AS missing_author_books,
+                SUM(CASE WHEN (cover_url IS NULL OR TRIM(cover_url) = '') AND (cover_local IS NULL OR TRIM(cover_local) = '') THEN 1 ELSE 0 END) AS missing_cover_books
             FROM books
             """
         ).fetchone()
